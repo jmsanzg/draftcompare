@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "build:pages": "vite build --mode gh-pages",
     "deploy": "npm run build:pages && gh-pages -d dist --nojekyll",
     "test": "vitest run"
   },
@@ -27,6 +28,7 @@
     "daisyui": "^5.8.3",
     "tailwindcss": "^4.3.5",
     "vite": "^8.4.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.3.14"
   }
 }
