@@ -11,6 +11,7 @@ Drop a Word/PDF draft and the signed PDF (or phone photo). DraftCompare extracts
 - **Scanned documents:** automatic OCR fallback for image-only PDF pages and direct OCR for images. English, Spanish or both.
 - **Date intelligence:** `May 15, 2026`, `15 May 2026`, `15 de mayo de 2026`, `2026-05-15`, `15/05/2026` and `05/15/2026` are treated as the same day. A real date change is still detected and highlighted.
 - **Number intelligence:** `$50,000`, `50.000 USD` and `50,000` are canonicalised before diffing, while currency and percent changes remain visible.
+- **Aligned shared rows:** V1 and V2 are rendered as one two-column row grid. Extra carriage returns and blank lines are collapsed into the shared layout, and each row takes the height of its taller side, so a clause that wraps to two lines on one side cannot shift the next clause on the other.
 - **Side-by-side redline:** removed text in red with strike-through, added text in green and underline, active-change outline.
 - **Risk summary:** high/medium/low scores that consider the surrounding clause (money, percentages, liability, termination, governing law, confidentiality, deadlines and similar).
 - **Critical-data audit:** paired date/amount/percent/term/postal discrepancies, clickable to jump to the finding.
@@ -18,7 +19,7 @@ Drop a Word/PDF draft and the signed PDF (or phone photo). DraftCompare extracts
 - **Numbers & dates tab:** precise old → new rows, with clause numbering filtered out.
 - **Findings ledger:** full-text search, risk/type/flagged filters, approve/flag workflow and review progress.
 - **Navigation:** previous/next change, `J`/`K`/`N`/`P`, `Alt+↑`/`Alt+↓`, `A` approve, `F` flag.
-- **Synchronised scrolling** between both panels.
+- **One shared scroll surface:** both columns move together and cannot drift, even when V2 has extra clauses or schedule pages.
 - **Export redline DOCX** with real Word Track Changes (`w:ins` / `w:del`) built from the same canonical comparison.
 - **Print / save PDF** executive audit report.
 - **Demo mode**, English/Spanish UI and light/dark themes.
@@ -66,7 +67,7 @@ src/
   i18n.js                  English/Spanish messages
   components/
     UploadZone.vue         drag & drop / file picker
-    DocumentPanel.vue      one redline panel + change scrolling
+    ComparisonView.vue     aligned two-column redline row grid
     FindingsSidebar.vue    risk, audit, findings, comments, numbers
     PrintReport.vue        printable audit report
     ToastStack.vue         notifications

@@ -34,10 +34,61 @@ describe('compareDocuments', () => {
     expect(result.changes).toHaveLength(0)
   })
 
+  it('aligns both panels when one document has extra carriage returns', () => {
+    const result = compareDocuments('AAA\nBBB\nCCC', 'AAA\n\n\nBBB\n\nccc')
+    expect(result.left.map((part) => part.text).join('')).toBe('AAA\n\nBBB\n\nCCC')
+    expect(result.right.map((part) => part.text).join('')).toBe('AAA\n\nBBB\n\nccc')
+    expect(result.changes).toHaveLength(0)
+  })
+
+  it('collapses extra spaces and blank lines to a shared layout', () => {
+    const result = compareDocuments('AAA   BBB\nCCC', 'AAA BBB\n\n\nCCC')
+    expect(result.left.map((part) => part.text).join('')).toBe('AAA BBB\n\nCCC')
+    expect(result.right.map((part) => part.text).join('')).toBe('AAA BBB\n\nCCC')
+  })
+
+  it('keeps an inline addition on the same line as the title', () => {
+    const result = compareDocuments('NON-DISCLOSURE AGREEMENT\n\nBody', 'NON-DISCLOSURE AGREEMENT (REVISED)\n\nBody')
+    expect(result.right.map((part) => part.text).join('')).toBe('NON-DISCLOSURE AGREEMENT (REVISED)\n\nBody')
+  })
+
   it('keeps the original spellings in the rendered panels', () => {
     const result = compareDocuments('Fee: $50,000 on May 15, 2026', 'Fee: 50.000 USD on 15/05/2026')
     expect(result.left.map((segment) => segment.text).join('')).toBe('Fee: $50,000 on May 15, 2026')
     expect(result.right.map((segment) => segment.text).join('')).toBe('Fee: 50.000 USD on 15/05/2026')
+  })
+})
+
+describe('aligned rows', () => {
+  const cellText = (segments) => segments.map((segment) => segment.text).join('')
+
+  it('keeps following paragraphs in the same row when an inline change wraps differently', () => {
+    const result = compareDocuments(
+      '11. ASSIGNMENT. Neither party may assign this Agreement without the prior written consent of the other party.\n\n12. SEVERABILITY. If any provision is held invalid, the remaining provisions shall continue.',
+      '11. ASSIGNMENT. Neither party may assign this Agreement at its sole discretion.\n\n12. SEVERABILITY. If any provision is held invalid, the remaining provisions shall continue.',
+    )
+    const changedRow = result.rows.find((row) => row.left.some((segment) => segment.type === 'removed'))
+    expect(changedRow.right.some((segment) => segment.type === 'added')).toBe(true)
+    const following = result.rows[result.rows.indexOf(changedRow) + 2]
+    expect(cellText(following.left)).toContain('12. SEVERABILITY')
+    expect(cellText(following.right)).toContain('12. SEVERABILITY')
+  })
+
+  it('groups a changed phrase separated by equal spaces into one finding', () => {
+    const result = compareDocuments(
+      'Neither party may assign this Agreement without the prior written consent of the other party.',
+      'Neither party may assign this Agreement at its sole discretion.',
+    )
+    expect(result.changes).toHaveLength(1)
+    expect(result.changes[0].removedText).toContain('without the prior written')
+  })
+
+  it('creates blank space on the other side for an added paragraph', () => {
+    const result = compareDocuments('AAA\n\nBBB', 'AAA\n\nBBB\n\nCCC')
+    const added = result.rows.find((row) => row.right.some((segment) => segment.text.includes('CCC')))
+    expect(added.left).toHaveLength(0)
+    expect(cellText(added.right)).toContain('CCC')
+    expect(result.rows[result.rows.indexOf(added) - 1].spacer).toBe(true)
   })
 })
 

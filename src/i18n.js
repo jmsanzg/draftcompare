@@ -16,6 +16,7 @@ const messages = {
     browse: 'or click to browse',
     formats: 'PDF, DOCX, TXT, scanned PDF, image',
     demo: 'Try the demo',
+    demoScrollHint: 'Demo loaded — both sides scroll together, row by row.',
     ocrLanguage: 'OCR language',
     privacy:
       'Files are processed in your browser. OCR downloads its language model from a CDN on first use; the document itself is never uploaded.',
@@ -31,7 +32,6 @@ const messages = {
     pdfReport: 'PDF report',
     previousChange: 'Previous change',
     nextChange: 'Next change',
-    syncScroll: 'Sync scroll',
     darkMode: 'Toggle dark mode',
     language: 'Language',
     changes: 'Changes & audit',
@@ -139,6 +139,7 @@ const messages = {
     browse: 'o haz clic para buscar',
     formats: 'PDF, DOCX, TXT, PDF escaneado, imagen',
     demo: 'Probar la demo',
+    demoScrollHint: 'Demo cargada: ambos lados se desplazan juntos, fila a fila.',
     ocrLanguage: 'Idioma del OCR',
     privacy:
       'Los archivos se procesan en tu navegador. El OCR descarga su modelo de idioma desde un CDN la primera vez; el documento nunca se sube.',
@@ -154,7 +155,6 @@ const messages = {
     pdfReport: 'Informe PDF',
     previousChange: 'Cambio anterior',
     nextChange: 'Cambio siguiente',
-    syncScroll: 'Sincronizar scroll',
     darkMode: 'Cambiar tema',
     language: 'Idioma',
     changes: 'Cambios y auditoría',

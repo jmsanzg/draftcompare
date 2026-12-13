@@ -147,13 +147,8 @@ function joinTokens(tokens) {
   return tokens.map((token) => token.text).join('')
 }
 
-function pushSegment(list, segment) {
-  const last = list[list.length - 1]
-  if (last && last.type === 'equal' && segment.type === 'equal' && !last.changeId) {
-    last.text += segment.text
-    return
-  }
-  list.push(segment)
+function lineChunks(text) {
+  return String(text || '').match(/[^\n]*\n|[^\n]+$/g) || []
 }
 
 function snippet(value, size = 140) {
@@ -161,19 +156,69 @@ function snippet(value, size = 140) {
   return clean.length > size ? `${clean.slice(0, size)}…` : clean
 }
 
-// Keep paragraph whitespace outside the redline so added blank lines do not paint bars.
-function addChangedText(list, text, type, changeId) {
-  if (!text) return
-  if (!text.trim()) {
-    pushSegment(list, { type: 'equal', text })
-    return
+function normalizeSpacing(value) {
+  return String(value || '')
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+}
+
+// Builds one shared whitespace layout: a newline in either version is kept,
+// extra blank lines collapse to one, and both panels receive the same gaps.
+function splitLayout(tokens) {
+  const words = []
+  const gaps = []
+  let gap = ''
+  for (const token of tokens) {
+    if (token.kind === 'space') {
+      gap += token.text
+    } else {
+      gaps.push(gap)
+      words.push(token)
+      gap = ''
+    }
   }
+  gaps.push(gap)
+  return { words, gaps }
+}
+
+// The modified document (V2) defines the layout. The draft adopts its gaps,
+// so extra carriage returns on either side cannot push the panels apart.
+function mergeGap(left, right) {
+  return normalizeSpacing(right)
+}
+
+function renderLayout(layout, gaps) {
+  let output = gaps[0] ?? ''
+  layout.words.forEach((token, index) => {
+    output += token.text + (gaps[index + 1] ?? '')
+  })
+  return output
+}
+
+function alignedTexts(leftTokens, rightTokens) {
+  const left = splitLayout(leftTokens)
+  const right = splitLayout(rightTokens)
+  if (left.words.length !== right.words.length) {
+    return { left: joinTokens(leftTokens), right: joinTokens(rightTokens) }
+  }
+  const gaps = right.gaps.map((gap, index) => mergeGap(left.gaps[index] ?? '', gap))
+  return { left: renderLayout(left, gaps), right: renderLayout(right, gaps) }
+}
+
+// Keep paragraph whitespace outside the redline so added blank lines do not paint bars.
+function splitEdges(text) {
   const leading = text.match(/^\s*/)[0]
   const trailing = text.match(/\s*$/)[0]
-  const core = text.slice(leading.length, text.length - trailing.length)
-  if (leading) pushSegment(list, { type: 'equal', text: leading })
-  list.push({ type, text: core, changeId })
-  if (trailing) pushSegment(list, { type: 'equal', text: trailing })
+  return {
+    leading,
+    core: text.slice(leading.length, text.length - trailing.length),
+    trailing,
+  }
+}
+
+function preferredGap(modified, draft) {
+  return normalizeSpacing(modified) || normalizeSpacing(draft)
 }
 
 export function riskLevel(text, kinds = [], context = '') {
@@ -191,12 +236,88 @@ export function compareDocuments(textA, textB) {
   const parts = diffArrays(a.map((token) => token.norm), b.map((token) => token.norm))
   const left = []
   const right = []
+  const rows = []
   const changes = []
   const partsOut = []
   let ia = 0
   let ib = 0
   let context = ''
+  let anchorId = 0
   let pending = null
+  let openRow = { left: [], right: [] }
+
+  const rowHasContent = () => openRow.left.length > 0 || openRow.right.length > 0
+
+  const flushRow = (force = false) => {
+    if (force || rowHasContent()) rows.push(openRow)
+    openRow = { left: [], right: [] }
+  }
+
+  const addSpacerRows = (count) => {
+    for (let index = 0; index < count; index += 1) {
+      rows.push({ left: [], right: [], spacer: true })
+    }
+  }
+
+  const appendRowSegment = (side, segment) => {
+    const list = openRow[side]
+    const last = list[list.length - 1]
+    if (segment.type === 'equal' && last?.type === 'equal' && !last.changeId) {
+      last.text += segment.text
+    } else {
+      list.push(segment)
+    }
+  }
+
+  const appendEqualRows = (leftText, rightText) => {
+    const leftLines = String(leftText).split('\n')
+    const rightLines = String(rightText).split('\n')
+    const count = Math.max(leftLines.length, rightLines.length)
+    for (let index = 0; index < count; index += 1) {
+      if (leftLines[index]) appendRowSegment('left', { type: 'equal', text: leftLines[index] })
+      if (rightLines[index]) appendRowSegment('right', { type: 'equal', text: rightLines[index] })
+      if (index < count - 1) flushRow(true)
+    }
+  }
+
+  const appendChangeRows = (removed, added, leadingGap, trailingGap, changeId) => {
+    const leadingBreaks = (leadingGap.match(/\n/g) || []).length
+    if (leadingBreaks) {
+      if (rowHasContent()) flushRow(true)
+      addSpacerRows(Math.max(0, leadingBreaks - 1))
+    } else if (leadingGap) {
+      appendRowSegment('left', { type: 'equal', text: ' ' })
+      appendRowSegment('right', { type: 'equal', text: ' ' })
+    }
+
+    if (removed.core) appendRowSegment('left', { type: 'removed', text: removed.core, changeId })
+    if (added.core) appendRowSegment('right', { type: 'added', text: added.core, changeId })
+
+    const trailingBreaks = (trailingGap.match(/\n/g) || []).length
+    if (trailingBreaks) {
+      flushRow(true)
+      addSpacerRows(Math.max(0, trailingBreaks - 1))
+    } else if (trailingGap) {
+      appendRowSegment('left', { type: 'equal', text: ' ' })
+      appendRowSegment('right', { type: 'equal', text: ' ' })
+    }
+  }
+
+  const pushEqualLines = (leftText, rightText) => {
+    const leftLines = lineChunks(leftText)
+    const rightLines = lineChunks(rightText)
+    if (leftLines.length === rightLines.length) {
+      for (let index = 0; index < leftLines.length; index += 1) {
+        const anchor = `a${anchorId++}`
+        if (leftLines[index]) left.push({ type: 'equal', text: leftLines[index], anchor })
+        if (rightLines[index]) right.push({ type: 'equal', text: rightLines[index], anchor })
+      }
+      return
+    }
+    const anchor = `a${anchorId++}`
+    if (leftText) left.push({ type: 'equal', text: leftText, anchor })
+    if (rightText) right.push({ type: 'equal', text: rightText, anchor })
+  }
 
   const pushPart = (type, text) => {
     const last = partsOut[partsOut.length - 1]
@@ -216,32 +337,40 @@ export function compareDocuments(textA, textB) {
     if (meaningful) {
       const removed = pending.a
       const added = pending.b
-      const removedText = joinTokens(removed)
-      const addedText = joinTokens(added)
+      const removedEdges = splitEdges(normalizeSpacing(joinTokens(removed)))
+      const addedEdges = splitEdges(normalizeSpacing(joinTokens(added)))
+      const leadingGap = preferredGap(addedEdges.leading, removedEdges.leading)
+      const trailingGap = preferredGap(addedEdges.trailing, removedEdges.trailing)
       const kinds = new Set([...removed, ...added].map((token) => token.kind))
       const kind = kinds.has('date') ? 'date' : kinds.has('number') ? 'number' : 'text'
-      const full = `${removedText} ${addedText}`
+      const full = `${removedEdges.core} ${addedEdges.core}`
       const id = changes.length + 1
       const change = {
         id,
-        type: addedText.trim() && !removedText.trim() ? 'added' : removedText.trim() && !addedText.trim() ? 'removed' : 'updated',
+        type: addedEdges.core && !removedEdges.core ? 'added' : removedEdges.core && !addedEdges.core ? 'removed' : 'updated',
         kind,
         risk: riskLevel(full, [...kinds], context),
-        removedText: snippet(removedText),
-        addedText: snippet(addedText),
-        removedRaw: removedText,
-        addedRaw: addedText,
+        removedText: snippet(removedEdges.core),
+        addedText: snippet(addedEdges.core),
+        removedRaw: removedEdges.core,
+        addedRaw: addedEdges.core,
         removedTokens: removed,
         addedTokens: added,
-        search: fold(`${removedText} ${addedText}`),
+        search: fold(`${removedEdges.core} ${addedEdges.core}`),
         status: null,
       }
       changes.push(change)
-      addChangedText(left, removedText, 'removed', id)
-      addChangedText(right, addedText, 'added', id)
+      if (leadingGap) pushEqualLines(leadingGap, leadingGap)
+      if (removedEdges.core) left.push({ type: 'removed', text: removedEdges.core, changeId: id })
+      if (addedEdges.core) right.push({ type: 'added', text: addedEdges.core, changeId: id })
+      if (trailingGap) pushEqualLines(trailingGap, trailingGap)
+      appendChangeRows(removedEdges, addedEdges, leadingGap, trailingGap, id)
     } else {
-      if (pending.a.length) pushSegment(left, { type: 'equal', text: joinTokens(pending.a) })
-      if (pending.b.length) pushSegment(right, { type: 'equal', text: joinTokens(pending.b) })
+      const gap = mergeGap(joinTokens(pending.a), joinTokens(pending.b))
+      if (gap) {
+        pushEqualLines(gap, gap)
+        appendEqualRows(gap, gap)
+      }
     }
     pending = null
   }
@@ -252,30 +381,41 @@ export function compareDocuments(textA, textB) {
       ensurePending()
       const tokens = b.slice(ib, ib + length)
       pending.b.push(...tokens)
-      pushPart('added', joinTokens(tokens))
+      pushPart('added', normalizeSpacing(joinTokens(tokens)))
       ib += length
     } else if (part.removed) {
       ensurePending()
       const tokens = a.slice(ia, ia + length)
       pending.a.push(...tokens)
-      pushPart('removed', joinTokens(tokens))
+      pushPart('removed', normalizeSpacing(joinTokens(tokens)))
       ia += length
     } else {
-      flush()
       const leftTokens = a.slice(ia, ia + length)
       const rightTokens = b.slice(ib, ib + length)
-      pushSegment(left, { type: 'equal', text: joinTokens(leftTokens) })
-      pushSegment(right, { type: 'equal', text: joinTokens(rightTokens) })
-      const equalText = joinTokens(rightTokens)
-      pushPart('equal', equalText)
-      context = `${context}${equalText}`.slice(-100)
+      const whitespaceOnly = [...leftTokens, ...rightTokens].every((token) => token.kind === 'space')
+      const hasNewline = /[\r\n]/.test(joinTokens(rightTokens))
+      if (pending && whitespaceOnly && !hasNewline) {
+        pending.a.push(...leftTokens)
+        pending.b.push(...rightTokens)
+        pushPart('equal', joinTokens(rightTokens))
+        ia += length
+        ib += length
+        continue
+      }
+      flush()
+      const aligned = alignedTexts(leftTokens, rightTokens)
+      pushEqualLines(aligned.left, aligned.right)
+      appendEqualRows(aligned.left, aligned.right)
+      pushPart('equal', aligned.right)
+      context = `${context}${aligned.right}`.slice(-100)
       ia += length
       ib += length
     }
   }
   flush()
+  if (rowHasContent()) flushRow(true)
 
-  return { left, right, changes, parts: partsOut }
+  return { left, right, rows, changes, parts: partsOut }
 }
 
 function isListMarker(tokens, index) {

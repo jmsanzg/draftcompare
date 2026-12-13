@@ -8,7 +8,6 @@ import {
   FileSearch,
   FileText,
   Languages,
-  Link2,
   Loader2,
   Lock,
   Moon,
@@ -20,7 +19,7 @@ import {
   Upload,
 } from 'lucide-vue-next'
 import UploadZone from './components/UploadZone.vue'
-import DocumentPanel from './components/DocumentPanel.vue'
+import ComparisonView from './components/ComparisonView.vue'
 import FindingsSidebar from './components/FindingsSidebar.vue'
 import PrintReport from './components/PrintReport.vue'
 import ToastStack from './components/ToastStack.vue'
@@ -38,16 +37,13 @@ const activeTab = ref('changes')
 const filter = ref('all')
 const search = ref('')
 const activeChange = ref(-1)
-const syncScroll = ref(true)
 const ocrLang = ref(localStorage.getItem('draftcompare-ocr') || 'eng+spa')
 const theme = ref(document.documentElement.dataset.theme || 'draft')
 const exporting = ref(false)
 const toasts = ref([])
-const leftPanel = ref(null)
-const rightPanel = ref(null)
+const documentView = ref(null)
 const fileInput1 = ref(null)
 const fileInput2 = ref(null)
-let syncingScroll = false
 
 const changes = computed(() => comparison.value?.changes ?? [])
 const audit = computed(() => comparison.value?.audit ?? [])
@@ -74,8 +70,12 @@ const filteredChanges = computed(() => {
     return true
   })
 })
-const leftSegments = computed(() => comparison.value?.left ?? (doc1.value ? [{ type: 'equal', text: doc1.value.text }] : []))
-const rightSegments = computed(() => comparison.value?.right ?? (doc2.value ? [{ type: 'equal', text: doc2.value.text }] : []))
+const rows = computed(() => {
+  if (comparison.value?.rows?.length) return comparison.value.rows
+  const left = doc1.value ? [{ type: 'equal', text: doc1.value.text }] : []
+  const right = doc2.value ? [{ type: 'equal', text: doc2.value.text }] : []
+  return left.length || right.length ? [{ left, right }] : []
+})
 const changePosition = computed(() => changes.value.findIndex((change) => change.id === activeChange.value) + 1)
 const summary = computed(() => {
   if (!comparison.value) return ''
@@ -203,10 +203,7 @@ async function swapDocuments() {
 function selectChange(id) {
   activeChange.value = id
   activeTab.value = 'changes'
-  nextTick(() => {
-    leftPanel.value?.scrollToChange(id)
-    rightPanel.value?.scrollToChange(id)
-  })
+  nextTick(() => documentView.value?.scrollToChange(id))
 }
 
 function stepChange(direction) {
@@ -247,22 +244,6 @@ function focusNumeric(row) {
   )
   if (found) selectChange(found.id)
   else addToast(t('noFilterMatch'), 'info')
-}
-
-function onPanelScroll(side, event) {
-  if (!syncScroll.value || syncingScroll) return
-  const source = event.target
-  const targetPanel = side === 'left' ? rightPanel.value : leftPanel.value
-  const target = targetPanel?.scrollEl?.value ?? targetPanel?.scrollEl
-  if (!target) return
-  const sourceMax = source.scrollHeight - source.clientHeight
-  const targetMax = target.scrollHeight - target.clientHeight
-  if (sourceMax <= 0 || targetMax <= 0) return
-  syncingScroll = true
-  target.scrollTop = (source.scrollTop / sourceMax) * targetMax
-  requestAnimationFrame(() => {
-    syncingScroll = false
-  })
 }
 
 async function exportDocx() {
@@ -343,31 +324,85 @@ function onKeydown(event) {
   }
 }
 
-const demoText1 = `NON-DISCLOSURE AGREEMENT
+const demoText1 = `MUTUAL NON-DISCLOSURE AGREEMENT
 
-This Agreement is made as of May 15, 2026, between Acme Holdings S.L. and Northwind Partners Ltd.
+This Agreement is made as of May 15, 2026, between Acme Holdings S.L., a company organized under the laws of Spain, and Northwind Partners Ltd., a company organized under the laws of England and Wales.
 
-1. CONFIDENTIAL INFORMATION. The Receiver shall keep all information confidential for a period of 3 years. Late payment interest shall be 2% per month.
+1. PURPOSE. The parties wish to explore a potential commercial relationship. The parties shall complete an initial review within 14 days.
 
-2. GOVERNING LAW. This agreement is governed by the laws of Spain.
+2. DEFINITIONS. "Confidential Information" means any non-public information disclosed by one party to the other, whether orally, in writing or in any other form.
 
-3. LIQUIDATED DAMAGES. In case of breach, the penalty shall be $50,000.
+3. CONFIDENTIAL INFORMATION. The Receiver shall keep all information confidential for a period of 3 years. Late payment interest shall be 2% per month.
 
-4. NOTICES. Notices must be sent in writing before June 1, 2026.`
+4. OBLIGATIONS OF THE RECEIVER. The Receiver shall use the Confidential Information solely for the purpose of this Agreement and shall protect it with at least the same care used for its own confidential information.
 
-const demoText2 = `NON-DISCLOSURE AGREEMENT (REVISED)
+5. PERMITTED DISCLOSURES. The Receiver may disclose Confidential Information to its employees, officers and professional advisers who need to know it and are bound by confidentiality obligations.
 
-This Agreement is made as of 15/05/2026, between Acme Holdings S.L. and Northwind Partners Ltd.
+6. TERM. This Agreement shall remain in force for three years from the date of signature, unless terminated earlier by mutual written consent.
 
-1. CONFIDENTIAL INFORMATION. The Receiver shall keep all information confidential for a period of 5 years. Late payment interest shall be 3% per month.
+7. RETURN OF INFORMATION. Upon written request, the Receiver shall return or destroy all Confidential Information and confirm in writing that it has done so.
 
-2. GOVERNING LAW. This agreement is governed by the laws of the United Kingdom.
+8. GOVERNING LAW. This agreement is governed by the laws of Spain.
 
-3. LIQUIDATED DAMAGES. In case of breach, the penalty shall be $75,000.
+9. LIQUIDATED DAMAGES. In case of breach, the penalty shall be $50,000.
 
-4. NOTICES. Notices must be sent in writing before June 15, 2026.
+10. NOTICES. Notices must be sent in writing before June 1, 2026 to the addresses set out in the signature block.
 
-5. ARBITRATION. Any disputes shall be resolved via arbitration in London.`
+11. ASSIGNMENT. Neither party may assign this Agreement without the prior written consent of the other party.
+
+12. SEVERABILITY. If any provision is held invalid or unenforceable, the remaining provisions shall continue in full force and effect.
+
+13. ENTIRE AGREEMENT. This Agreement constitutes the entire understanding between the parties and supersedes all prior discussions and proposals.
+
+14. COUNTERPARTS. This Agreement may be executed in counterparts, each of which shall be deemed an original and all of which together shall constitute one instrument.
+
+15. SIGNATURES. The parties have executed this Agreement as of the date first written above.`
+
+const demoText2 = `MUTUAL NON-DISCLOSURE AGREEMENT (REVISED)
+
+This Agreement is made as of 15/05/2026, between Acme Holdings S.L., a company organized under the laws of Spain, and Northwind Partners Ltd., a company organized under the laws of England and Wales.
+
+1. PURPOSE. The parties wish to explore a potential business relationship. The parties shall complete an initial review within 21 days.
+
+2. DEFINITIONS. "Confidential Information" means any non-public information disclosed by one party to the other, whether orally, in writing or in any other form.
+
+3. CONFIDENTIAL INFORMATION. The Receiver shall keep all information confidential for a period of 5 years. Late payment interest shall be 3% per month.
+
+4. OBLIGATIONS OF THE RECEIVER. The Receiver shall use the Confidential Information solely for the purpose of this Agreement and shall protect it with at least the same care used for its own confidential information.
+
+5. PERMITTED DISCLOSURES. The Receiver may disclose Confidential Information to its employees, officers and professional advisers who need to know it and are bound by confidentiality obligations.
+
+6. TERM. This Agreement shall remain in force for three years from the date of signature, unless terminated earlier by mutual written consent.
+
+7. RETURN OF INFORMATION. Upon written request, the Receiver shall return or destroy all Confidential Information and confirm in writing that it has done so.
+
+8. GOVERNING LAW. This agreement is governed by the laws of the United Kingdom.
+
+9. LIQUIDATED DAMAGES. In case of breach, the penalty shall be $75,000.
+
+10. NOTICES. Notices must be sent in writing before June 15, 2026 to the addresses set out in the signature block.
+
+11. ASSIGNMENT. Neither party may assign this Agreement at its sole discretion.
+
+12. SEVERABILITY. If any provision is held invalid or unenforceable, the remaining provisions shall continue in full force and effect.
+
+13. ENTIRE AGREEMENT. This Agreement constitutes the entire understanding between the parties and supersedes all prior discussions and proposals.
+
+14. COUNTERPARTS. This Agreement may be executed in counterparts, each of which shall be deemed an original and all of which together shall constitute one instrument.
+
+15. SIGNATURES. The parties have executed this Agreement as of the date first written above.
+
+16. ARBITRATION. Any dispute arising out of or in connection with this Agreement shall be resolved by arbitration in London under the rules of the LCIA.
+
+SCHEDULE A - SERVICE LEVELS
+
+A.1 Northwind shall maintain a response time of four business hours for critical incidents.
+
+A.2 Monthly service reports shall be delivered within five business days after the end of each month.
+
+A.3 Service credits shall not exceed 10% of the monthly fee.
+
+17. DATA PROTECTION. Each party shall comply with applicable data protection laws and shall not transfer personal data without a lawful basis.`
 
 async function loadDemo() {
   doc1.value = {
@@ -386,12 +421,14 @@ async function loadDemo() {
     comments: [
       { id: '1', author: 'Legal', date: '2026-05-12T09:00:00Z', text: 'Governing law changed to the United Kingdom.' },
       { id: '2', author: 'Counsel', date: '2026-05-12T09:10:00Z', text: 'Add arbitration in London.' },
+      { id: '3', author: 'Counsel', date: '2026-05-12T09:15:00Z', text: 'Review the service credits cap in Schedule A.' },
     ],
     ocr: false,
   }
   showWelcome.value = false
   resetComparison()
   await runComparison()
+  addToast(t('demoScrollHint'), 'info')
 }
 
 watch(ocrLang, (value) => localStorage.setItem('draftcompare-ocr', value))
@@ -494,16 +531,6 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
-        <button
-          class="btn btn-sm gap-1.5"
-          :class="syncScroll ? 'btn-primary btn-outline' : 'btn-ghost'"
-          :title="t('syncScroll')"
-          @click="syncScroll = !syncScroll"
-        >
-          <Link2 class="size-3.5" />
-          <span class="hidden xl:inline">{{ t('syncScroll') }}</span>
-        </button>
-
         <span v-if="comparison" class="ml-auto hidden items-center gap-2 text-xs font-semibold text-base-content/55 lg:flex">
           <ShieldCheck class="size-4 text-success" />
           {{ summary }}
@@ -605,26 +632,14 @@ onBeforeUnmount(() => {
           @focus-numeric="focusNumeric"
         />
 
-        <div class="order-1 grid min-w-0 gap-4 md:grid-cols-2 xl:order-2">
-          <DocumentPanel
-            ref="leftPanel"
-            side="left"
-            :title="t('original')"
-            :doc="doc1"
-            :segments="leftSegments"
-            :active-change="activeChange"
-            @scroll="onPanelScroll('left', $event)"
-          />
-          <DocumentPanel
-            ref="rightPanel"
-            side="right"
-            :title="t('modified')"
-            :doc="doc2"
-            :segments="rightSegments"
-            :active-change="activeChange"
-            @scroll="onPanelScroll('right', $event)"
-          />
-        </div>
+        <ComparisonView
+          ref="documentView"
+          class="order-1 min-w-0 xl:order-2"
+          :doc1="doc1"
+          :doc2="doc2"
+          :rows="rows"
+          :active-change="activeChange"
+        />
       </div>
     </main>
 
