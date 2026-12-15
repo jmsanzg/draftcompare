@@ -43,7 +43,7 @@ defineExpose({ scrollEl, scrollToChange })
       <div class="flex min-w-0 items-center gap-2 px-3 py-3 sm:px-4">
         <FileText class="size-4 shrink-0 text-primary" />
         <h2 class="shrink-0 text-xs font-extrabold uppercase tracking-wider text-base-content/70">{{ t('original') }}</h2>
-        <span v-if="doc1" class="badge badge-primary badge-xs font-bold">{{ doc1.kind.toUpperCase() }}</span>
+        <span v-if="doc1" class="badge badge-primary badge-xs font-bold">{{ doc1.kind?.toUpperCase() }}</span>
         <span v-if="doc1?.ocr" class="badge badge-warning badge-xs gap-1">
           <ScanText class="size-2.5" /> {{ t('scanned') }}
         </span>
@@ -55,7 +55,7 @@ defineExpose({ scrollEl, scrollToChange })
       <div class="flex min-w-0 items-center gap-2 border-l border-base-300 px-3 py-3 sm:px-4">
         <FileText class="size-4 shrink-0 text-primary" />
         <h2 class="shrink-0 text-xs font-extrabold uppercase tracking-wider text-base-content/70">{{ t('modified') }}</h2>
-        <span v-if="doc2" class="badge badge-primary badge-xs font-bold">{{ doc2.kind.toUpperCase() }}</span>
+        <span v-if="doc2" class="badge badge-primary badge-xs font-bold">{{ doc2.kind?.toUpperCase() }}</span>
         <span v-if="doc2?.ocr" class="badge badge-warning badge-xs gap-1">
           <ScanText class="size-2.5" /> {{ t('scanned') }}
         </span>

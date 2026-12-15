@@ -1,5 +1,6 @@
 <script setup>
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-vue-next'
+import { t } from '../i18n'
 
 defineProps({
   toasts: { type: Array, default: () => [] },
@@ -19,7 +20,7 @@ const emit = defineEmits(['dismiss'])
       <Info v-else-if="toast.type === 'info'" class="size-5 shrink-0" />
       <CheckCircle2 v-else class="size-5 shrink-0" />
       <span class="text-sm font-semibold">{{ toast.message }}</span>
-      <button class="btn btn-ghost btn-xs btn-circle" :aria-label="'Dismiss'" @click="emit('dismiss', toast.id)">
+      <button class="btn btn-ghost btn-xs btn-circle" :aria-label="t('dismiss')" @click="emit('dismiss', toast.id)">
         <X class="size-3.5" />
       </button>
     </div>

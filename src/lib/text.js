@@ -2,9 +2,12 @@ import { diffArrays } from 'diff'
 import { matchDateAt } from './date'
 
 const WORD_RE = /[\p{L}\p{N}_]+/uy
-const SPACE_RE = /[ \t\r\n\f\v]+/y
+const SPACE_RE = /\s+/y
+const CURRENCY_PREFIX = String.raw`(?:US\$|\$|€|£|¥|USD|EUR|GBP|JPY)`
+const NUMBER_BODY = String.raw`(?:\d{1,3}(?:[.,\u00A0\u202F]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)`
+const NUMBER_SUFFIX = String.raw`(?:\s*(?:%|US\$|\$|€|£|¥|USD|EUR|GBP|JPY))?`
 const NUMBER_RE = new RegExp(
-  String.raw`(?:US\$|\$|€|£|¥|USD|EUR|GBP|JPY)\s*\d{1,3}(?:[.,]\d{3})*(?:[.,]\d+)?(?:\s*(?:%|US\$|\$|€|£|¥|USD|EUR|GBP|JPY))?|\d{1,3}(?:[.,]\d{3})*(?:[.,]\d+)?(?:\s*(?:%|US\$|\$|€|£|¥|USD|EUR|GBP|JPY))?`,
+  String.raw`${CURRENCY_PREFIX}\s*${NUMBER_BODY}${NUMBER_SUFFIX}|${NUMBER_BODY}${NUMBER_SUFFIX}`,
   'iy',
 )
 
@@ -55,11 +58,11 @@ function normalizeNumber(raw) {
     const thousands = decimal === ',' ? '.' : ','
     value = Number(digits.split(thousands).join('').replace(decimal, '.'))
   } else if (comma) {
-    value = /^\d{1,3}(,\d{3})+$/.test(digits) && !/^0\d/.test(digits)
+    value = /^\d{1,3}(,\d{3})+$/.test(digits) && !/^0[.,\d]/.test(digits)
       ? Number(digits.replace(/,/g, ''))
       : Number(digits.replace(',', '.'))
   } else if (dot) {
-    value = /^\d{1,3}(\.\d{3})+$/.test(digits) && !/^0\d/.test(digits)
+    value = /^\d{1,3}(\.\d{3})+$/.test(digits) && !/^0[.,\d]/.test(digits)
       ? Number(digits.replace(/\./g, ''))
       : Number(digits)
   } else {
@@ -147,10 +150,6 @@ function joinTokens(tokens) {
   return tokens.map((token) => token.text).join('')
 }
 
-function lineChunks(text) {
-  return String(text || '').match(/[^\n]*\n|[^\n]+$/g) || []
-}
-
 function snippet(value, size = 140) {
   const clean = value.replace(/\s+/g, ' ').trim()
   return clean.length > size ? `${clean.slice(0, size)}…` : clean
@@ -182,12 +181,6 @@ function splitLayout(tokens) {
   return { words, gaps }
 }
 
-// The modified document (V2) defines the layout. The draft adopts its gaps,
-// so extra carriage returns on either side cannot push the panels apart.
-function mergeGap(left, right) {
-  return normalizeSpacing(right)
-}
-
 function renderLayout(layout, gaps) {
   let output = gaps[0] ?? ''
   layout.words.forEach((token, index) => {
@@ -196,13 +189,15 @@ function renderLayout(layout, gaps) {
   return output
 }
 
+// The modified document (V2) defines the shared layout. Extra carriage returns
+// and blank lines are normalised so the draft cannot push rows out of place.
 function alignedTexts(leftTokens, rightTokens) {
   const left = splitLayout(leftTokens)
   const right = splitLayout(rightTokens)
   if (left.words.length !== right.words.length) {
     return { left: joinTokens(leftTokens), right: joinTokens(rightTokens) }
   }
-  const gaps = right.gaps.map((gap, index) => mergeGap(left.gaps[index] ?? '', gap))
+  const gaps = right.gaps.map(normalizeSpacing)
   return { left: renderLayout(left, gaps), right: renderLayout(right, gaps) }
 }
 
@@ -221,7 +216,7 @@ function preferredGap(modified, draft) {
   return normalizeSpacing(modified) || normalizeSpacing(draft)
 }
 
-export function riskLevel(text, kinds = [], context = '') {
+function riskLevel(text, kinds = [], context = '') {
   if (kinds.includes('date')) return 'high'
   if (/[$€£¥]|\b(?:usd|eur|gbp|jpy)\b|\d+(?:[.,]\d+)?\s*%/i.test(text)) return 'high'
   if (LEGAL_RISK.test(`${context} ${text}`)) return 'high'
@@ -234,15 +229,12 @@ export function compareDocuments(textA, textB) {
   const a = tokenize(textA)
   const b = tokenize(textB)
   const parts = diffArrays(a.map((token) => token.norm), b.map((token) => token.norm))
-  const left = []
-  const right = []
   const rows = []
   const changes = []
   const partsOut = []
   let ia = 0
   let ib = 0
   let context = ''
-  let anchorId = 0
   let pending = null
   let openRow = { left: [], right: [] }
 
@@ -303,22 +295,6 @@ export function compareDocuments(textA, textB) {
     }
   }
 
-  const pushEqualLines = (leftText, rightText) => {
-    const leftLines = lineChunks(leftText)
-    const rightLines = lineChunks(rightText)
-    if (leftLines.length === rightLines.length) {
-      for (let index = 0; index < leftLines.length; index += 1) {
-        const anchor = `a${anchorId++}`
-        if (leftLines[index]) left.push({ type: 'equal', text: leftLines[index], anchor })
-        if (rightLines[index]) right.push({ type: 'equal', text: rightLines[index], anchor })
-      }
-      return
-    }
-    const anchor = `a${anchorId++}`
-    if (leftText) left.push({ type: 'equal', text: leftText, anchor })
-    if (rightText) right.push({ type: 'equal', text: rightText, anchor })
-  }
-
   const pushPart = (type, text) => {
     const last = partsOut[partsOut.length - 1]
     if (last && last.type === type) last.text += text
@@ -360,17 +336,10 @@ export function compareDocuments(textA, textB) {
         status: null,
       }
       changes.push(change)
-      if (leadingGap) pushEqualLines(leadingGap, leadingGap)
-      if (removedEdges.core) left.push({ type: 'removed', text: removedEdges.core, changeId: id })
-      if (addedEdges.core) right.push({ type: 'added', text: addedEdges.core, changeId: id })
-      if (trailingGap) pushEqualLines(trailingGap, trailingGap)
       appendChangeRows(removedEdges, addedEdges, leadingGap, trailingGap, id)
     } else {
-      const gap = mergeGap(joinTokens(pending.a), joinTokens(pending.b))
-      if (gap) {
-        pushEqualLines(gap, gap)
-        appendEqualRows(gap, gap)
-      }
+      const gap = normalizeSpacing(joinTokens(pending.b))
+      if (gap) appendEqualRows(gap, gap)
     }
     pending = null
   }
@@ -404,7 +373,6 @@ export function compareDocuments(textA, textB) {
       }
       flush()
       const aligned = alignedTexts(leftTokens, rightTokens)
-      pushEqualLines(aligned.left, aligned.right)
       appendEqualRows(aligned.left, aligned.right)
       pushPart('equal', aligned.right)
       context = `${context}${aligned.right}`.slice(-100)
@@ -415,7 +383,7 @@ export function compareDocuments(textA, textB) {
   flush()
   if (rowHasContent()) flushRow(true)
 
-  return { left, right, rows, changes, parts: partsOut }
+  return { rows, changes, parts: partsOut }
 }
 
 function isListMarker(tokens, index) {

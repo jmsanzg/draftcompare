@@ -41,6 +41,8 @@ watch(
   () => props.activeChange,
   async (id) => {
     if (id < 0) return
+    const index = props.filteredChanges.findIndex((change) => change.id === id)
+    if (index >= limit.value) limit.value = Math.ceil((index + 1) / 120) * 120
     await nextTick()
     const container = listEl.value
     const element = container?.querySelector(`[data-change-id="${id}"]`)
@@ -119,6 +121,7 @@ function selectChange(id) {
       <div role="tablist" class="tabs tabs-box grid grid-cols-3 bg-base-100">
         <button
           role="tab"
+          :aria-selected="tab === 'changes'"
           class="tab gap-1.5 px-2 text-[11px] font-bold sm:text-xs"
           :class="{ 'tab-active': tab === 'changes' }"
           @click="tab = 'changes'"
@@ -129,6 +132,7 @@ function selectChange(id) {
         </button>
         <button
           role="tab"
+          :aria-selected="tab === 'comments'"
           class="tab gap-1.5 px-2 text-[11px] font-bold sm:text-xs"
           :class="{ 'tab-active': tab === 'comments' }"
           @click="tab = 'comments'"
@@ -139,6 +143,7 @@ function selectChange(id) {
         </button>
         <button
           role="tab"
+          :aria-selected="tab === 'numbers'"
           class="tab gap-1.5 px-2 text-[11px] font-bold sm:text-xs"
           :class="{ 'tab-active': tab === 'numbers' }"
           @click="tab = 'numbers'"
@@ -236,11 +241,8 @@ function selectChange(id) {
 
       <div ref="listEl" class="min-h-0 flex-1 overflow-y-auto border-t border-base-300 px-3 py-3">
         <div v-if="!changes.length" class="px-3 py-8 text-center">
-          <template v-if="filteredChanges.length === changes.length">
-            <BadgeCheck v-if="changes.length === 0 && audit.length === 0" class="mx-auto mb-2 size-7 text-base-content/25" />
-            <p class="text-xs text-base-content/50">{{ t('noFindings') }}</p>
-          </template>
-          <p v-else class="text-xs text-base-content/50">{{ t('noFilterMatch') }}</p>
+          <BadgeCheck v-if="!audit.length" class="mx-auto mb-2 size-7 text-base-content/25" />
+          <p class="text-xs text-base-content/50">{{ t('noFindings') }}</p>
         </div>
 
         <div v-else-if="!filteredChanges.length" class="px-3 py-8 text-center">
@@ -261,6 +263,7 @@ function selectChange(id) {
             ]"
             @click="selectChange(change.id)"
             @keydown.enter="selectChange(change.id)"
+            @keydown.space.prevent="selectChange(change.id)"
           >
             <div class="flex items-center gap-1.5">
               <span class="badge badge-xs border-0 font-extrabold" :class="typeClass(change.type)">
@@ -284,26 +287,24 @@ function selectChange(id) {
             </div>
 
             <div class="mt-2.5 flex items-center gap-1.5">
-              <span
+              <button
+                type="button"
                 class="btn btn-xs h-6 min-h-6 border-base-300 px-2 font-semibold"
                 :class="change.status === 'approved' ? 'btn-success' : ''"
-                role="button"
-                tabindex="0"
                 @click.stop="emit('approve', change.id)"
-                @keydown.enter.stop="emit('approve', change.id)"
+                @keydown.stop
               >
                 <Check class="size-3" /> {{ t('approve') }}
-              </span>
-              <span
+              </button>
+              <button
+                type="button"
                 class="btn btn-xs h-6 min-h-6 border-base-300 px-2 font-semibold"
                 :class="change.status === 'flagged' ? 'btn-warning' : ''"
-                role="button"
-                tabindex="0"
                 @click.stop="emit('flag', change.id)"
-                @keydown.enter.stop="emit('flag', change.id)"
+                @keydown.stop
               >
                 <Flag class="size-3" /> {{ t('flag') }}
-              </span>
+              </button>
               <AlertTriangle v-if="change.kind === 'date'" class="ml-auto size-3.5 text-warning" />
               <Hash v-else-if="change.kind === 'number'" class="ml-auto size-3.5 text-info" />
             </div>

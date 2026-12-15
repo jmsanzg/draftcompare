@@ -48,7 +48,6 @@ const DATE_SOURCE = [
   String.raw`\b\d{1,2}(?:st|nd|rd|th)?\s+(?:${MONTH_NAMES})\.?,?\s+\d{4}\b`,
 ].join('|')
 
-export const DATE_RE = new RegExp(DATE_SOURCE, 'giu')
 const DATE_RE_STICKY = new RegExp(DATE_SOURCE, 'iyu')
 
 function fold(value) {
@@ -85,9 +84,9 @@ export function canonicalDate(input) {
   let match = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/)
   if (match) return iso(+match[1], +match[2], +match[3])
 
-  match = raw.match(/^(\d{1,2})\s+de\s+([a-z]+)(?:\s+(?:de|del)\s+(\d{4}))?$/)
+  match = raw.match(/^(\d{1,2})\s+de\s+([a-z]+)\s+(?:de|del)\s+(\d{4})$/)
   if (match && MONTHS[match[2]]) {
-    return iso(+(match[3] || 0), MONTHS[match[2]], +match[1])
+    return iso(+match[3], MONTHS[match[2]], +match[1])
   }
 
   match = raw.match(/^([a-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})$/)
@@ -128,18 +127,4 @@ export function matchDateAt(text, index) {
   const canonical = canonicalDate(match[0])
   if (!canonical) return null
   return { raw: match[0], canonical }
-}
-
-/** Returns every date in the text with both its written form and canonical value. */
-export function findDates(text) {
-  if (!text) return []
-  const found = []
-  DATE_RE.lastIndex = 0
-  let match
-  while ((match = DATE_RE.exec(text))) {
-    const canonical = canonicalDate(match[0])
-    if (canonical) found.push({ raw: match[0], canonical })
-    if (match.index === DATE_RE.lastIndex) DATE_RE.lastIndex++
-  }
-  return found
 }

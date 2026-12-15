@@ -7,10 +7,10 @@ Drop a Word/PDF draft and the signed PDF (or phone photo). DraftCompare extracts
 ## Features
 
 - **Local processing.** Documents are parsed in the browser and never uploaded. OCR downloads its language model from a CDN on first use.
-- **Formats:** PDF, DOCX, TXT/MD/CSV and images (PNG/JPG/WebP/BMP). Legacy `.doc` is rejected with a clear message.
+- **Formats:** PDF, DOCX, TXT/MD/CSV and images (PNG/JPG/WebP/BMP/GIF). Legacy `.doc` is rejected with a clear message.
 - **Scanned documents:** automatic OCR fallback for image-only PDF pages and direct OCR for images. English, Spanish or both.
 - **Date intelligence:** `May 15, 2026`, `15 May 2026`, `15 de mayo de 2026`, `2026-05-15`, `15/05/2026` and `05/15/2026` are treated as the same day. A real date change is still detected and highlighted.
-- **Number intelligence:** `$50,000`, `50.000 USD` and `50,000` are canonicalised before diffing, while currency and percent changes remain visible.
+- **Number intelligence:** `$50,000`, `50.000 USD`, `1234567` and `$0.500` are canonicalised before diffing, while currency and percent changes remain visible.
 - **Aligned shared rows:** V1 and V2 are rendered as one two-column row grid. Extra carriage returns and blank lines are collapsed into the shared layout, and each row takes the height of its taller side, so a clause that wraps to two lines on one side cannot shift the next clause on the other.
 - **Side-by-side redline:** removed text in red with strike-through, added text in green and underline, active-change outline.
 - **Risk summary:** high/medium/low scores that consider the surrounding clause (money, percentages, liability, termination, governing law, confidentiality, deadlines and similar).
@@ -46,9 +46,11 @@ npm run dev
 Open the printed local URL. `?lang=es` forces Spanish, `?demo=true` opens the demo.
 
 ```bash
-npm run build     # production bundle in dist/
-npm run preview   # serve the production bundle
-npm test          # date / comparison / audit unit tests
+npm run build        # production bundle in dist/
+npm run preview      # serve the production bundle
+npm test             # date / comparison / audit unit tests
+npm run build:pages  # GitHub Pages build with relative asset paths
+npm run deploy       # build and push dist/ to the gh-pages branch
 ```
 
 ## How it works

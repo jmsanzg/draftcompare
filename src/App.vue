@@ -37,7 +37,8 @@ const activeTab = ref('changes')
 const filter = ref('all')
 const search = ref('')
 const activeChange = ref(-1)
-const ocrLang = ref(localStorage.getItem('draftcompare-ocr') || 'eng+spa')
+const savedOcrLang = localStorage.getItem('draftcompare-ocr')
+const ocrLang = ref(['eng+spa', 'eng', 'spa'].includes(savedOcrLang) ? savedOcrLang : 'eng+spa')
 const theme = ref(document.documentElement.dataset.theme || 'draft')
 const exporting = ref(false)
 const toasts = ref([])
@@ -280,7 +281,8 @@ function toggleTheme() {
 }
 
 function openFileInput(side) {
-  ;(side === 1 ? fileInput1.value : fileInput2.value)?.click()
+  const input = side === 1 ? fileInput1.value : fileInput2.value
+  input?.click()
 }
 
 function onFileInput(event, side) {
@@ -537,8 +539,8 @@ onBeforeUnmount(() => {
         </span>
       </div>
 
-      <input ref="fileInput1" type="file" class="hidden" accept=".pdf,.docx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp,.bmp" @change="onFileInput($event, 1)" />
-      <input ref="fileInput2" type="file" class="hidden" accept=".pdf,.docx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp,.bmp" @change="onFileInput($event, 2)" />
+      <input ref="fileInput1" type="file" class="hidden" accept=".pdf,.docx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp,.bmp,.gif" @change="onFileInput($event, 1)" />
+      <input ref="fileInput2" type="file" class="hidden" accept=".pdf,.docx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp,.bmp,.gif" @change="onFileInput($event, 2)" />
     </header>
 
     <main v-if="showWelcome" class="mx-auto max-w-5xl px-4 py-10 sm:py-14">

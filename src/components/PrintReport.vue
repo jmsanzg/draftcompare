@@ -78,7 +78,7 @@ function commentLabel(status) {
       </div>
     </section>
 
-    <section class="print-break mt-6">
+    <section class="mt-6">
       <h2 class="mb-2 border-b border-slate-300 pb-1 text-base font-black">{{ t('reportCritical') }}</h2>
       <p v-if="!audit.length" class="text-slate-500">{{ t('criticalOk') }}</p>
       <table v-else class="w-full border-collapse text-left text-xs">
@@ -97,7 +97,7 @@ function commentLabel(status) {
       </table>
     </section>
 
-    <section class="print-break mt-6">
+    <section class="mt-6">
       <h2 class="mb-2 border-b border-slate-300 pb-1 text-base font-black">{{ t('reportFindings') }}</h2>
       <p v-if="!changes.length" class="text-slate-500">{{ t('reportNoFindings') }}</p>
       <table v-else class="w-full border-collapse text-left text-[11px]">
@@ -126,7 +126,7 @@ function commentLabel(status) {
       </table>
     </section>
 
-    <section v-if="changedComments.length" class="print-break mt-6">
+    <section v-if="changedComments.length" class="mt-6">
       <h2 class="mb-2 border-b border-slate-300 pb-1 text-base font-black">{{ t('reportComments') }}</h2>
       <table class="w-full border-collapse text-left text-[11px]">
         <thead>
@@ -146,7 +146,7 @@ function commentLabel(status) {
       </table>
     </section>
 
-    <section v-if="numeric.length" class="print-break mt-6">
+    <section v-if="numeric.length" class="mt-6">
       <h2 class="mb-2 border-b border-slate-300 pb-1 text-base font-black">{{ t('reportNumbers') }}</h2>
       <table class="w-full border-collapse text-left text-[11px]">
         <tbody>

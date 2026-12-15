@@ -13,11 +13,12 @@ import {
 const AUTHOR = 'DraftCompare'
 
 function safeName(value) {
-  return (value || 'document')
+  const name = (value || 'document')
     .replace(/\.[^.]+$/, '')
     .replace(/[^\p{L}\p{N}_\- ]+/gu, '_')
     .trim()
     .slice(0, 40)
+  return name || 'document'
 }
 
 /** Exports a real .docx with Word-tracked insertions and deletions. */
@@ -27,24 +28,34 @@ export async function exportRedlineDocx(doc1, doc2, stats = {}) {
   let runs = []
   let revision = 1000
 
-  const flush = () => {
+  const flush = (force = true) => {
+    if (!force && !runs.length) return
     content.push(new Paragraph({ children: runs.length ? runs : undefined, spacing: { after: 160 } }))
     runs = []
   }
 
   const addChunk = (text, kind) => {
-    const lines = text.split('\n')
-    lines.forEach((line, index) => {
-      if (index > 0) flush()
-      if (!line) return
+    let buffer = ''
+    const emit = (value) => {
+      if (!value) return
       if (kind === 'added') {
-        runs.push(new InsertedTextRun({ id: revision++, author: AUTHOR, date, text: line }))
+        runs.push(new InsertedTextRun({ id: revision++, author: AUTHOR, date, text: value }))
       } else if (kind === 'removed') {
-        runs.push(new DeletedTextRun({ id: revision++, author: AUTHOR, date, text: line }))
+        runs.push(new DeletedTextRun({ id: revision++, author: AUTHOR, date, text: value }))
       } else {
-        runs.push(new TextRun(line))
+        runs.push(new TextRun(value))
       }
-    })
+    }
+    for (const char of text) {
+      if (char === '\n') {
+        emit(buffer)
+        buffer = ''
+        flush()
+      } else {
+        buffer += char
+      }
+    }
+    emit(buffer)
   }
 
   const parts =
@@ -55,7 +66,7 @@ export async function exportRedlineDocx(doc1, doc2, stats = {}) {
           text: part.value,
         }))
   for (const part of parts) addChunk(part.text, part.type)
-  flush()
+  flush(false)
 
   const summary = [
     `${stats.changes ?? 0} findings`,

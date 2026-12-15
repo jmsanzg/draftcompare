@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 
 const messages = {
   en: {
@@ -32,7 +32,7 @@ const messages = {
     pdfReport: 'PDF report',
     previousChange: 'Previous change',
     nextChange: 'Next change',
-    darkMode: 'Toggle dark mode',
+    darkMode: 'Toggle theme',
     language: 'Language',
     changes: 'Changes & audit',
     tabChanges: 'Changes',
@@ -64,7 +64,6 @@ const messages = {
     entityPostal: 'Postal code',
     entityNumber: 'Number',
     noFindings: 'No discrepancies detected yet.',
-    zeroDiff: 'Both documents contain identical text.',
     noFilterMatch: 'No findings match this filter.',
     approve: 'OK',
     flag: 'Flag',
@@ -78,10 +77,7 @@ const messages = {
     riskLow: 'LOW',
     original: 'V1 · Original',
     modified: 'V2 · Modified',
-    noDocument: 'No document loaded',
-    uploadToStart: 'Upload a file above to start.',
     loading: 'Reading document…',
-    processing: 'Processing…',
     comparing: 'Comparing documents & auditing risks…',
     scanned: 'OCR',
     pages: 'pages',
@@ -93,15 +89,12 @@ const messages = {
     valueDate: 'Value / date',
     reportTitle: 'Executive audit report',
     reportSubtitle: 'Draft vs signed copy',
-    reportGenerated: 'Generated',
     reportDocuments: 'Documents',
     reportFindings: 'Findings ledger',
     reportCritical: 'Critical data',
     reportComments: 'Comment changes',
     reportNumbers: 'Number & date changes',
     reportNoFindings: 'No findings.',
-    reportPrint: 'Print / save PDF',
-    close: 'Close',
     documentLoaded: 'Document loaded',
     comparisonComplete: 'Audit complete',
     auditCleared: 'Reset complete',
@@ -120,9 +113,9 @@ const messages = {
     ocrFailed: 'OCR could not read this document.',
     ocrDownload: 'The OCR engine is loading. The first run may take a moment.',
     words: 'words',
-    changeOf: 'Change {current} of {total}',
     reportNote: 'Generated locally by DraftCompare. Original documents were not uploaded.',
     signature: 'DraftCompare · private document audit',
+    dismiss: 'Dismiss',
   },
   es: {
     appName: 'DraftCompare',
@@ -187,7 +180,6 @@ const messages = {
     entityPostal: 'Código postal',
     entityNumber: 'Cifra',
     noFindings: 'Aún no se han detectado discrepancias.',
-    zeroDiff: 'Ambos documentos contienen el mismo texto.',
     noFilterMatch: 'Ningún hallazgo coincide con el filtro.',
     approve: 'OK',
     flag: 'Marcar',
@@ -201,10 +193,7 @@ const messages = {
     riskLow: 'BAJO',
     original: 'V1 · Original',
     modified: 'V2 · Modificado',
-    noDocument: 'Ningún documento cargado',
-    uploadToStart: 'Sube un archivo arriba para empezar.',
     loading: 'Leyendo documento…',
-    processing: 'Procesando…',
     comparing: 'Comparando documentos y auditando riesgos…',
     scanned: 'OCR',
     pages: 'páginas',
@@ -216,15 +205,12 @@ const messages = {
     valueDate: 'Valor / fecha',
     reportTitle: 'Informe ejecutivo de auditoría',
     reportSubtitle: 'Borrador vs copia firmada',
-    reportGenerated: 'Generado',
     reportDocuments: 'Documentos',
     reportFindings: 'Registro de hallazgos',
     reportCritical: 'Datos críticos',
     reportComments: 'Cambios en comentarios',
     reportNumbers: 'Cambios de cifras y fechas',
     reportNoFindings: 'Sin hallazgos.',
-    reportPrint: 'Imprimir / guardar PDF',
-    close: 'Cerrar',
     documentLoaded: 'Documento cargado',
     comparisonComplete: 'Auditoría completada',
     auditCleared: 'Reinicio completado',
@@ -243,9 +229,9 @@ const messages = {
     ocrFailed: 'El OCR no pudo leer este documento.',
     ocrDownload: 'Cargando el motor de OCR. La primera vez puede tardar un poco.',
     words: 'palabras',
-    changeOf: 'Cambio {current} de {total}',
     reportNote: 'Generado localmente por DraftCompare. Los documentos originales no se han subido.',
     signature: 'DraftCompare · auditoría privada de documentos',
+    dismiss: 'Cerrar aviso',
   },
 }
 
@@ -276,5 +262,3 @@ export function t(key, params = {}) {
   }
   return text
 }
-
-export const isSpanish = computed(() => locale.value === 'es')

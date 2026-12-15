@@ -117,47 +117,60 @@ async function ocrPages(pdf, pageNumbers, lang, onProgress) {
   return results
 }
 
-async function extractPdf(file, { ocrLang, onProgress }) {
+async function extractPdf(file, { ocrLang, onProgress } = {}) {
   const buffer = await file.arrayBuffer()
   const pdf = await pdfjs.getDocument({ data: buffer }).promise
-  const pages = []
-  const missing = []
+  try {
+    const pages = []
+    const missing = []
 
-  for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
-    onProgress?.({ code: 'pdfPage', page: pageNumber, total: pdf.numPages })
-    const page = await pdf.getPage(pageNumber)
-    const content = await page.getTextContent()
-    const text = cleanPdfPage(pageTextFromItems(content.items))
-    pages[pageNumber] = text
-    if (text.replace(/\s/g, '').length < 15) missing.push(pageNumber)
-  }
-
-  let ocr = false
-  // shortcut: cap OCR at 20 pages per document; raise this if scanned contracts are longer.
-  const toOcr = missing.slice(0, 20)
-  if (toOcr.length) {
-    try {
-      const ocrText = await ocrPages(pdf, toOcr, ocrLang, onProgress)
-      for (const [pageNumber, text] of ocrText) {
-        if (text.replace(/\s/g, '').length >= 10) {
-          pages[pageNumber] = text
-          ocr = true
-        }
-      }
-    } catch (error) {
-      console.warn('[draftcompare] OCR failed', error)
+    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+      onProgress?.({ code: 'pdfPage', page: pageNumber, total: pdf.numPages })
+      const page = await pdf.getPage(pageNumber)
+      const content = await page.getTextContent()
+      const text = cleanPdfPage(pageTextFromItems(content.items))
+      pages[pageNumber] = text
+      if (text.replace(/\s/g, '').length < 15) missing.push(pageNumber)
     }
-  }
 
-  const text = pages.filter(Boolean).join('\n\n').trim()
-  if (!text) throw new Error('NO_TEXT')
-  return {
-    kind: 'pdf',
-    text,
-    pages,
-    pageCount: pdf.numPages,
-    ocr,
-    warning: missing.length > toOcr.length ? 'OCR_PAGE_LIMIT' : missing.length && !ocr ? 'OCR_FAILED' : null,
+    let ocr = false
+    // shortcut: cap OCR at 20 pages per document; raise this if scanned contracts are longer.
+    const toOcr = missing.slice(0, 20)
+    let unreadable = toOcr
+    if (toOcr.length) {
+      try {
+        const ocrText = await ocrPages(pdf, toOcr, ocrLang, onProgress)
+        for (const [pageNumber, text] of ocrText) {
+          if (text.replace(/\s/g, '').length >= 10) {
+            pages[pageNumber] = text
+            ocr = true
+          }
+        }
+        unreadable = toOcr.filter((pageNumber) => (pages[pageNumber] || '').replace(/\s/g, '').length < 10)
+      } catch (error) {
+        console.warn('[draftcompare] OCR failed', error)
+        await terminateOcr()
+      }
+    }
+
+    const text = pages.filter(Boolean).join('\n\n').trim()
+    if (!text) throw new Error('NO_TEXT')
+    const warning =
+      missing.length > toOcr.length ? 'OCR_PAGE_LIMIT' : unreadable.length ? 'OCR_FAILED' : null
+    return {
+      kind: 'pdf',
+      text,
+      pages,
+      pageCount: pdf.numPages,
+      ocr,
+      warning,
+    }
+  } finally {
+    try {
+      await pdf.destroy()
+    } catch {
+      /* ignore cleanup errors */
+    }
   }
 }
 
@@ -220,14 +233,19 @@ async function extractDocx(file) {
   return { kind: 'docx', text, comments: await docxComments(buffer), ocr: false }
 }
 
-async function extractImage(file, { ocrLang, onProgress }) {
+async function extractImage(file, { ocrLang, onProgress } = {}) {
   onProgress?.({ code: 'ocrStart' })
-  const worker = await getOcrWorker(ocrLang, onProgress)
-  onProgress?.({ code: 'ocrPage', page: 1, total: 1 })
-  const { data } = await worker.recognize(file)
-  const text = (data.text || '').trim()
-  if (!text) throw new Error('NO_TEXT')
-  return { kind: 'image', text, comments: [], ocr: true }
+  try {
+    const worker = await getOcrWorker(ocrLang, onProgress)
+    onProgress?.({ code: 'ocrPage', page: 1, total: 1 })
+    const { data } = await worker.recognize(file)
+    const text = (data.text || '').trim()
+    if (!text) throw new Error('NO_TEXT')
+    return { kind: 'image', text, comments: [], ocr: true }
+  } catch (error) {
+    await terminateOcr()
+    throw error
+  }
 }
 
 export async function extractDocument(file, options = {}) {
@@ -235,7 +253,9 @@ export async function extractDocument(file, options = {}) {
   if (extension === 'pdf') return extractPdf(file, options)
   if (extension === 'docx') return extractDocx(file)
   if (['txt', 'md', 'csv'].includes(extension)) {
-    return { kind: 'txt', text: (await file.text()).trim(), comments: [], ocr: false }
+    const text = (await file.text()).trim()
+    if (!text) throw new Error('NO_TEXT')
+    return { kind: 'txt', text, comments: [], ocr: false }
   }
   if (['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'].includes(extension)) {
     return extractImage(file, options)

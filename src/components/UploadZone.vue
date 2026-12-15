@@ -34,6 +34,7 @@ function onChange(event) {
 
 function onDrop(event) {
   dragging.value = false
+  if (props.busy) return
   const file = event.dataTransfer?.files?.[0]
   if (file) emit('file', file)
 }
@@ -58,7 +59,7 @@ function onDrop(event) {
       ref="input"
       type="file"
       class="hidden"
-      accept=".pdf,.docx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp,.bmp"
+      accept=".pdf,.docx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp,.bmp,.gif"
       @change="onChange"
     />
 

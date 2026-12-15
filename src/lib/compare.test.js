@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { compareDocuments, numericChanges } from './text'
 import { auditDocuments, compareComments } from './audit'
 
+const rowsText = (result, side) =>
+  result.rows.map((row) => (row[side] || []).map((segment) => segment.text).join('')).join('\n')
+
 describe('compareDocuments', () => {
   it('treats equivalent date formats as unchanged', () => {
     const result = compareDocuments('Signed on May 15, 2026.', 'Signed on 15/05/2026.')
@@ -11,6 +14,16 @@ describe('compareDocuments', () => {
   it('treats equivalent number formats as unchanged', () => {
     const result = compareDocuments('The fee is $50,000.', 'The fee is 50.000 USD.')
     expect(result.changes).toHaveLength(0)
+  })
+
+  it('handles long unformatted numbers and leading-zero decimals', () => {
+    expect(compareDocuments('Budget: 1234567', 'Budget: 1,234,567').changes).toHaveLength(0)
+    expect(compareDocuments('Rate: $0.500', 'Rate: $0.5').changes).toHaveLength(0)
+  })
+
+  it('normalises non-breaking spaces in text and numbers', () => {
+    expect(compareDocuments('Total 1\u00a0234,56 EUR', 'Total 1234.56 EUR').changes).toHaveLength(0)
+    expect(compareDocuments('Fee\u00a0is due', 'Fee is due').changes).toHaveLength(0)
   })
 
   it('detects real date changes and marks them high risk', () => {
@@ -36,26 +49,26 @@ describe('compareDocuments', () => {
 
   it('aligns both panels when one document has extra carriage returns', () => {
     const result = compareDocuments('AAA\nBBB\nCCC', 'AAA\n\n\nBBB\n\nccc')
-    expect(result.left.map((part) => part.text).join('')).toBe('AAA\n\nBBB\n\nCCC')
-    expect(result.right.map((part) => part.text).join('')).toBe('AAA\n\nBBB\n\nccc')
+    expect(rowsText(result, 'left')).toBe('AAA\n\nBBB\n\nCCC')
+    expect(rowsText(result, 'right')).toBe('AAA\n\nBBB\n\nccc')
     expect(result.changes).toHaveLength(0)
   })
 
   it('collapses extra spaces and blank lines to a shared layout', () => {
     const result = compareDocuments('AAA   BBB\nCCC', 'AAA BBB\n\n\nCCC')
-    expect(result.left.map((part) => part.text).join('')).toBe('AAA BBB\n\nCCC')
-    expect(result.right.map((part) => part.text).join('')).toBe('AAA BBB\n\nCCC')
+    expect(rowsText(result, 'left')).toBe('AAA BBB\n\nCCC')
+    expect(rowsText(result, 'right')).toBe('AAA BBB\n\nCCC')
   })
 
   it('keeps an inline addition on the same line as the title', () => {
     const result = compareDocuments('NON-DISCLOSURE AGREEMENT\n\nBody', 'NON-DISCLOSURE AGREEMENT (REVISED)\n\nBody')
-    expect(result.right.map((part) => part.text).join('')).toBe('NON-DISCLOSURE AGREEMENT (REVISED)\n\nBody')
+    expect(rowsText(result, 'right')).toBe('NON-DISCLOSURE AGREEMENT (REVISED)\n\nBody')
   })
 
-  it('keeps the original spellings in the rendered panels', () => {
+  it('keeps the original spellings in the rendered rows', () => {
     const result = compareDocuments('Fee: $50,000 on May 15, 2026', 'Fee: 50.000 USD on 15/05/2026')
-    expect(result.left.map((segment) => segment.text).join('')).toBe('Fee: $50,000 on May 15, 2026')
-    expect(result.right.map((segment) => segment.text).join('')).toBe('Fee: 50.000 USD on 15/05/2026')
+    expect(rowsText(result, 'left')).toBe('Fee: $50,000 on May 15, 2026')
+    expect(rowsText(result, 'right')).toBe('Fee: 50.000 USD on 15/05/2026')
   })
 })
 
